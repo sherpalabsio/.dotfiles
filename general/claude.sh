@@ -200,6 +200,7 @@ __claude_sessions_dir() {
 
 # Claude session opener: fzf over this project's sessions, newest first.
 # Enter: resume   Ctrl-F: fork   Ctrl-K: delete on the spot   Ctrl-B: this branch only
+# Tab: my prompts in that session
 __claude_sessions() {
   local -r script=~/.dotfiles/general/claude_sessions.zsh
   local sessions_dir
@@ -220,6 +221,9 @@ __claude_sessions() {
         --border-label=" Claude sessions: ${PWD:t} " \
         --prompt='all > ' \
         --expect=ctrl-f \
+        --preview="$script prompts {1}" \
+        --preview-window=right,55%,wrap,hidden,border-left \
+        --bind=tab:toggle-preview \
         --bind="ctrl-k:transform:$script delete {1}" \
         --bind="ctrl-b:transform:$script toggle"
   )}")

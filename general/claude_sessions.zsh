@@ -21,6 +21,13 @@ list() {
   local -a files=("$CCP_DIR"/*.jsonl(.Nom))
   (( $#files )) || return 0
 
+  # A session can start on main and only later move to the branch, so keep
+  # every one that mentions the branch anywhere
+  if [[ -n $only_branch ]]; then
+    files=(${(f)"$(grep -lF -- "$only_branch" $files)"})
+    (( $#files )) || return 0
+  fi
+
   local line file value
   local -A title branch first
 
@@ -51,7 +58,6 @@ list() {
   local -a stats
   local name when
   for file in $files; do
-    [[ -n $only_branch && ${branch[$file]} != $only_branch ]] && continue
     name=${title[$file]:-${last[$file]}}
     [[ -n $name ]] || continue
     zstat -A stats +mtime "$file"
@@ -68,8 +74,20 @@ reload_action() {
   print -r -- "reload-sync(${(q)self} list ${(q)filter})${1:+$1}"
 }
 
+# My prompts in a session, newest first, for the Tab preview
+prompts() {
+  jq -rn '[inputs
+    | select(.type == "user" and (.isMeta | not))
+    | .message.content
+    | if type == "string" then . else (map(select(.type == "text") | .text) | join("\n")) end
+    | select(length > 0 and (startswith("<") | not))]
+    | reverse[]
+    | "\u001b[1;36m›\u001b[0m " + . + "\n"' -- "${1%%$'\t'*}"
+}
+
 case $1 in
   list) list "$2" ;;
+  prompts) prompts "$2" ;;
   delete)
     local file=${2%%$'\t'*}
     rm -f "$file"
