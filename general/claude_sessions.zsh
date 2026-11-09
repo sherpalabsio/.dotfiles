@@ -21,44 +21,34 @@ list() {
   local -a files=("$CCP_DIR"/*.jsonl(.Nom))
   (( $#files )) || return 0
 
-  # A session can start on main and only later move to the branch, so keep
-  # every one that mentions the branch anywhere
-  if [[ -n $only_branch ]]; then
-    files=(${(f)"$(grep -lF -- "$only_branch" $files)"})
-    (( $#files )) || return 0
-  fi
-
-  local line file value
-  local -A title branch first
-
-  # One grep over all files beats a process per session. Last title wins,
-  # and a /rename (customTitle) always beats the generated one (aiTitle)
-  for line in ${(f)"$(grep -oH '"aiTitle":"[^"]*"' -- $files)"}; do
-    title[${line%%:*}]=${${line#*:*:\"}%\"}
-  done
-  for line in ${(f)"$(grep -oH '"customTitle":"[^"]*"' -- $files)"}; do
-    title[${line%%:*}]=${${line#*:*:\"}%\"}
-  done
-
-  for line in ${(f)"$(grep -m1 -oH '"gitBranch":"[^"]*"' -- $files)"}; do
-    branch[${line%%:*}]=${${line#*:*:\"}%\"}
-  done
-
-  # Untitled sessions fall back to my last prompt; skip the <command> wrappers
-  local -a untitled
-  local -A last
-  for file in $files; do
-    [[ -n ${title[$file]} ]] || untitled+=$file
-  done
-  (( $#untitled )) &&
-    for line in ${(f)"$(grep -oH '"role":"user","content":"[^"<][^"]\{0,100\}' -- $untitled)"}; do
-      last[${line%%:*}]=${${line#*\"content\":\"}//\\n/ }
-    done
+  # One perl pass over every file; macOS grep is 20x slower on big transcripts.
+  # Per file: last /rename (customTitle) beats last generated title (aiTitle),
+  # else my last typed prompt. The branch shown is the last one it was on.
+  # A session can start on main and move to the branch later, so the branch
+  # filter keeps every session that was on it at any point.
+  local -A title branch
+  local file name br
+  while IFS=$'\t' read -r file name br; do
+    title[$file]=$name
+    branch[$file]=$br
+  done < <(ONLY="$only_branch" perl -ne '
+    $f = $ARGV;
+    $ai{$f} = $1 while /"aiTitle":"([^"]*)"/g;
+    $ct{$f} = $1 while /"customTitle":"([^"]*)"/g;
+    $pr{$f} = $1 while /"role":"user","content":"([^"<][^"]{0,100})/g;
+    while (/"gitBranch":"([^"]*)"/g) { $br{$f} = $1; $on{$f} = 1 if $1 eq $ENV{ONLY} }
+    END {
+      for $f (keys %br, keys %pr, keys %ai, keys %ct) {
+        next if $seen{$f}++ or ($ENV{ONLY} ne "" and !$on{$f});
+        ($t = $ct{$f} // $ai{$f} // $pr{$f}) =~ s/\\n/ /g;
+        print "$f\t$t\t$br{$f}\n";
+      }
+    }' -- $files)
 
   local -a stats
-  local name when
+  local when
   for file in $files; do
-    name=${title[$file]:-${last[$file]}}
+    name=${title[$file]}
     [[ -n $name ]] || continue
     zstat -A stats +mtime "$file"
     when=$(ago $stats[1])
