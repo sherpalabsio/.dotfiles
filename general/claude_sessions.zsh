@@ -23,15 +23,21 @@ list() {
 
   # One perl pass over every file; macOS grep is 20x slower on big transcripts.
   # Per file: last /rename (customTitle) beats last generated title (aiTitle),
-  # else my last typed prompt. The branch shown is the last one it was on.
-  # A session can start on main and move to the branch later, so the branch
-  # filter keeps every session that was on it at any point.
+  # else my last typed prompt. The branch is the saved one when the hook saved
+  # it, else the last one the session was on, and the branch filter then keeps
+  # every session that was on it at any point.
   local -A title branch
   local file name br
   while IFS=$'\t' read -r file name br; do
     title[$file]=$name
     branch[$file]=$br
   done < <(ONLY="$only_branch" perl -ne '
+    BEGIN {
+      # Saved by claude_session_branch.zsh: the branch each session belongs to
+      if (open my $m, "<", "$ENV{HOME}/.claude/session-branches.tsv") {
+        while (<$m>) { chomp; my ($id, $b) = split /\t/; $home{$id} = $b }
+      }
+    }
     $f = $ARGV;
     $ai{$f} = $1 while /"aiTitle":"([^"]*)"/g;
     $ct{$f} = $1 while /"customTitle":"([^"]*)"/g;
@@ -39,9 +45,12 @@ list() {
     while (/"gitBranch":"([^"]*)"/g) { $br{$f} = $1; $on{$f} = 1 if $1 eq $ENV{ONLY} }
     END {
       for $f (keys %br, keys %pr, keys %ai, keys %ct) {
-        next if $seen{$f}++ or ($ENV{ONLY} ne "" and !$on{$f});
+        ($id = $f) =~ s{.*/|\.jsonl$}{}g;
+        $b = $home{$id} // $br{$f};
+        $match = exists $home{$id} ? $b eq $ENV{ONLY} : $on{$f};
+        next if $seen{$f}++ or ($ENV{ONLY} ne "" and !$match);
         ($t = $ct{$f} // $ai{$f} // $pr{$f}) =~ s/\\n/ /g;
-        print "$f\t$t\t$br{$f}\n";
+        print "$f\t$t\t$b\n";
       }
     }' -- $files)
 
