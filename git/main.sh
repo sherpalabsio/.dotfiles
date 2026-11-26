@@ -202,7 +202,7 @@ gco() {
     git branch |
       grep -v "^\*" | # Exclude the current branch
       grep -v "^  Z" | # Exclude the branches that start with 'Z'
-      grep -v "$(git_main_branch)" | # Exclude the main branch
+      grep -vx "  $(git_main_branch)" | # Exclude the main branch
       sort -r |
       fzf --height=20% \
           --reverse \
