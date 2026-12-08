@@ -211,15 +211,21 @@ __claude_sessions() {
 
   # fzf runs the script again on each key, so it needs these too
   local -x CCP_DIR=$sessions_dir CCP_BRANCH=$(git branch --show-current 2>/dev/null)
+  # In a worktree, start on this branch only
+  local only= prompt='all > '
+  if [[ $(git rev-parse --git-dir 2>/dev/null) != $(git rev-parse --git-common-dir 2>/dev/null) ]]; then
+    only=$CCP_BRANCH prompt="branch: $CCP_BRANCH > "
+  fi
+
   local -a out
   out=("${(@f)$(
-    $script list | fzf \
+    $script list $only | fzf \
         --read0 --ansi --gap \
         --delimiter=$'\t' --with-nth=2.. \
         --layout=reverse --border --info=inline \
         --margin=19%,11% --padding=1 --cycle \
         --border-label=" Claude sessions: ${PWD:t} " \
-        --prompt='all > ' \
+        --prompt=$prompt \
         --expect=ctrl-f \
         --preview="$script prompts {1}" \
         --preview-window=right,55%,wrap,hidden,border-left \
