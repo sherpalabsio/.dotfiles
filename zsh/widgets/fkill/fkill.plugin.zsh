@@ -8,4 +8,3 @@ fkill_widget() {
 zle -N fzf-redraw-prompt # give me my $PS1 back
 zle -N fkill_widget
 
-bindkey '^k'  fkill_widget # ctrl+k
