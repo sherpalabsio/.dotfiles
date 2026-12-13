@@ -91,14 +91,23 @@ ccl() {
 zle -N ccl
 bindkey "^[[115;9u" ccl # cmd + s
 
+HOME_CONTEXT_DIR="$HOME/.dotfiles/local/home/context"
+
 # Takes any number of doc names: `ccn reports/column-editor`
 function ccn() {
+  # The home folder has no /ctx skill, so just hand Claude the files
+  if [[ $PWD == $HOME ]]; then
+    claude --dangerously-skip-permissions "Read these as context: ${HOME_CONTEXT_DIR}/${^@}.md"
+    return
+  fi
+
   claude --dangerously-skip-permissions "/ctx $*"
 }
 
 # Claude doc list: fzf-pick a doc/**/* file (or $CLAUDE_DOCS_DIR), paste `ccn <name>` and run it
 ccdl() {
-  local -r docs_dir="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/${CLAUDE_DOCS_DIR:-doc}"
+  local docs_dir="$(git rev-parse --show-toplevel 2>/dev/null || pwd)/${CLAUDE_DOCS_DIR:-doc}"
+  [[ $PWD == $HOME ]] && docs_dir=$HOME_CONTEXT_DIR
   local -a files relative_files
   files=("$docs_dir"/**/*(.N))
   files=(${files:#*_journal.md})
