@@ -213,6 +213,12 @@ __claude_sessions_dir() {
 __claude_sessions() {
   local -r script=~/.dotfiles/general/claude_sessions.zsh
   local sessions_dir
+  # A worktree not made by wk_new: share the main checkout's sessions, like wk_new does
+  local -r common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+  if ! __claude_sessions_dir "$PWD" >/dev/null && [[ -n $common && $common != $PWD/.git ]] &&
+     sessions_dir=$(__claude_sessions_dir "${common:h}"); then
+    ln -s $sessions_dir "${sessions_dir:h}/${PWD//[^a-zA-Z0-9]/-}"
+  fi
   if ! sessions_dir=$(__claude_sessions_dir "$PWD"); then
     zle -M "No Claude Code sessions for $PWD"
     return 0
